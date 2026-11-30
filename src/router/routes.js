@@ -1,15 +1,21 @@
 const routes = [
   {
+    path: '/login',
+    name: 'Login',
+    component: () => import('@/pages/LoginView.vue'),
+  },
+  {
     path: '/',
     component: () => import('@/layouts/MainLayout.vue'),
+    meta: { requiresAuth: true },
     children: [
-      { path: '', component: () => import('@/pages/IndexPage.vue') },
-      { path: 'second', component: () => import('@/pages/SecondPage.vue') },
+      { path: '', redirect: '/gadgets' },
+      { path: 'gadgets', name: 'Dashboard', component: () => import('@/pages/DashboardView.vue') },
+      { path: 'gadget/new', name: 'NewGadget', component: () => import('@/pages/GadgetFormView.vue') },
+      { path: 'gadget/edit/:id', name: 'EditGadget', component: () => import('@/pages/GadgetFormView.vue') },
+      { path: 'gadget/:id', name: 'GadgetDetail', component: () => import('@/pages/GadgetDetailView.vue') },
     ],
   },
-
-  // Always leave this as last one,
-  // but you can also remove it
   {
     path: '/:catchAll(.*)*',
     component: () => import('@/pages/ErrorNotFound.vue'),
