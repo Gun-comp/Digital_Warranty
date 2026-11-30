@@ -1,81 +1,84 @@
 import { defineStore } from 'pinia'
-import { supabase } from '../lib/supabase'
+import { ref } from 'vue'
+import { supabase } from '@/lib/supabase'
 
-export const useGadgetStore = defineStore('gadget', {
-  state: () => ({
-    gadgets: [],
-    loading: false,
-  }),
+export const useGadgetStore = defineStore('gadget', () => {
+  const gadgets = ref([])
+  const loading = ref(false)
 
-  getters: {
-    totalAssetValue: (state) => {
-      return state.gadgets.reduce((sum, item) => sum + Number(item.price), 0)
-    },
-    enrichedGadgets: (state) => {
-      const today = new Date()
-      return state.gadgets.map((item) => {
-        const purchaseDate = new Date(item.purchase_date)
-        const daysUsed = Math.max(1, Math.floor((today - purchaseDate) / (1000 * 60 * 60 * 24)))
-        const costPerDay = (Number(item.price) / daysUsed).toFixed(2)
-
-        const expiryDate = new Date(purchaseDate)
-        expiryDate.setMonth(expiryDate.getMonth() + Number(item.warranty_months))
-        const daysLeft = Math.ceil((expiryDate - today) / (1000 * 60 * 60 * 24))
-
-        return {
-          ...item,
-          daysUsed,
-          costPerDay,
-          expiryDate: expiryDate.toISOString().split('T')[0],
-          daysLeft,
-          isExpiringSoon: daysLeft > 0 && daysLeft <= 30,
-          isExpired: daysLeft <= 0
-        }
-      })
-    }
-  },
-
-  actions: {
-    async fetchGadgets() {
-      this.loading = true
+  const fetchGadgets = async () => {
+    loading.value = true
+    try {
       const { data, error } = await supabase
         .from('gadgets')
         .select('*')
-        .order('purchase_date', { ascending: false })
-      if (!error) this.gadgets = data
-      this.loading = false
-    },
+        .order('created_at', { ascending: false })
 
-    async addGadget(gadgetData) {
-      const { data, error } = await supabase
-        .from('gadgets')
-        .insert([gadgetData])
-        .select()
-      if (!error && data) this.gadgets.unshift(data[0])
-      return { error }
-    },
-
-    async updateGadget(id, updatedData) {
-      const { data, error } = await supabase
-        .from('gadgets')
-        .update(updatedData)
-        .eq('id', id)
-        .select()
-      if (!error && data) {
-        const index = this.gadgets.findIndex((g) => g.id === Number(id))
-        if (index !== -1) this.gadgets[index] = data[0]
-      }
-      return { error }
-    },
-
-    async deleteGadget(id) {
-      const { error } = await supabase
-        .from('gadgets')
-        .delete()
-        .eq('id', id)
-      if (!error) {
-        this.gadgets = this.gadgets.filter((g) => g.id !== id)
-      }
+      if (error) throw error
+      gadgets.value = data || []
+    } catch (err) {
+      console.error('Fetch error:', err.message)
+    } finally {
+      loading.value = false
     }
+  }
+
+  const addGadget = async (gadgetData) => {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error('กรุณาเข้าสู่ระบบก่อนเพิ่มข้อมูล')
+
+    const payload = {
+      ...gadgetData,
+      user_id: user.id
+    }
+
+    const { data, error } = await supabase
+      .from('gadgets')
+      .insert([payload])
+      .select()
+
+    if (error) throw error
+    if (data && data.length > 0) {
+      gadgets.value.unshift(data[0])
+    } else {
+      await fetchGadgets()
+    }
+  }
+
+  const updateGadget = async (id, gadgetData) => {
+    const { data, error } = await supabase
+      .from('gadgets')
+      .update(gadgetData)
+      .eq('id', id)
+      .select()
+
+    if (error) throw error
+    if (data && data.length > 0) {
+      const index = gadgets.value.findIndex(item => String(item.id) === String(id))
+      if (index !== -1) {
+        gadgets.value[index] = data[0]
+      }
+    } else {
+      await fetchGadgets()
+    }
+  }
+
+  const deleteGadget = async (id) => {
+    const { error } = await supabase
+      .from('gadgets')
+      .delete()
+      .eq('id', id)
+
+    if (error) throw error
+    gadgets.value = gadgets.value.filter(item => String(item.id) !== String(id))
+  }
+
+  return {
+    gadgets,
+    loading,
+    fetchGadgets,
+    addGadget,
+    updateGadget,
+    deleteGadget
   }
 })
